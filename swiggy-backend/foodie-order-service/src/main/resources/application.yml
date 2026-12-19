@@ -30,7 +30,7 @@ app:
     # Change this if your Auth service uses a different revoked_tokens column name.
     revocation-query: ${JWT_REVOCATION_QUERY:SELECT EXISTS (SELECT 1 FROM auth.revoked_tokens WHERE jti = ?)}
   cors:
-    allowed-origin: ${FRONTEND_URL:http://18.60.149.134:5173}
+    allowed-origin: ${FRONTEND_URL:http://18.60.204.188:5173}
   billing:
     delivery-fee: ${DELIVERY_FEE:30.00}
     tax-rate: ${TAX_RATE:0.05}
