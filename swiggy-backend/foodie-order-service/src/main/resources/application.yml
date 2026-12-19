@@ -5,7 +5,7 @@ spring:
   application:
     name: foodie-order-service
   datasource:
-    url: ${DB_URL:jdbc:postgresql://database-1.cfcuyemowajb.ap-south-1.rds.amazonaws.com:5432/postgres}
+    url: ${DB_URL:jdbc:postgresql://database-1.c9gs4606id9t.ap-south-2.rds.amazonaws.com:5432/postgres}
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD:nzxCuJ0JtodMZ5rjkMbp}
     driver-class-name: org.postgresql.Driver
