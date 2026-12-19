@@ -56,7 +56,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 """
                 SELECT EXISTS (
                     SELECT 1
-                    FROM public.revoked_tokens
+                    FROM auth.revoked_tokens
                     WHERE jti = ?
                 )
                 """,
