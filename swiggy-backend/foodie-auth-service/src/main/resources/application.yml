@@ -33,7 +33,7 @@ app:
     secret: ${JWT_SECRET:Zm9vZGllLWRldi1vbmx5LXNlY3JldC1rZXktMzItYnl0ZXM=}
     expiration-ms: ${JWT_EXPIRATION_MS:900000}
     cors:
-        allowed-origin: ${FRONTEND_URL:http://18.60.149.134:5173}
+        allowed-origin: ${FRONTEND_URL:http://18.60.204.188:5173}
 
 logging:
   level:
