@@ -1,0 +1,95 @@
+pipeline {
+    agent any
+    
+    environment {
+        JAVA_HOME = '/usr/lib/jvm/java-21-amazon-corretto'
+        PATH = "${JAVA_HOME}/bin:${env.PATH}"
+    }
+
+    stages {
+        stage('Git checkout') {
+            steps {
+                git branch: 'main', url: 'https://github.com/varmasa/Foddie_React_JAVA_Postgresql_Application.git'
+            }
+        }
+        stage('Install node Dependencies') {
+            steps {
+                dir('swiggy-react-frontend') {
+                sh '''
+                    npm install
+                    chmod +x node_modules/.bin/vite
+                '''
+                }
+            }
+        }   
+        stage('Start Foodie Frontend') {
+            steps {
+                sh '''
+                sudo systemctl restart foodie-frontend
+
+                sleep 5
+
+                sudo systemctl is-active foodie-frontend
+
+                curl -f http://18.60.204.188:5173/
+                '''
+            }
+        }
+        stage('Start Backend Micro-Services (Auth, Cart, Order)') {
+            steps {
+                dir('swiggy-backend/foodie-auth-service') {
+                sh '''
+                    mvn clean package -DskipTests
+                    sudo systemctl restart foodie-auth
+                    sleep 5
+                    sudo systemctl is-active foodie-auth
+                    sudo journalctl -u foodie-auth -n 30 --no-pager
+                '''
+                }
+                
+                dir('swiggy-backend/foodie-cart-service') {
+                sh '''
+                    mvn clean package -DskipTests
+                    sudo systemctl restart foodie-cart
+                    sleep 5
+                    sudo systemctl is-active foodie-cart
+                    sudo journalctl -u foodie-cart -n 30 --no-pager
+                '''
+                }
+                
+                dir('swiggy-backend/foodie-order-service') {
+                sh '''
+                    mvn clean package -DskipTests
+                    sudo systemctl restart foodie-order
+                    sleep 5
+                    sudo systemctl is-active foodie-order
+                    sudo journalctl -u foodie-order -n 30 --no-pager
+                '''
+                }
+                
+            }
+        }
+        
+        stage('Micro-services Health Check') {
+            steps {
+                script {
+                    def services = [
+                        'foodie-auth',
+                        'foodie-cart',
+                        'foodie-order'
+                    ]
+
+            for (service in services) {
+                echo "Checking ${service}..."
+
+                sh """
+                    sudo -n /usr/bin/systemctl is-active --quiet ${service}
+                """
+
+                echo "${service} is running successfully!"
+            }
+        }
+    }
+}
+    }
+}
