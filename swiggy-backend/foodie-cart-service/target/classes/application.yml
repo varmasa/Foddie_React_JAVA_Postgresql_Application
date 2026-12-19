@@ -1,0 +1,41 @@
+server:
+  port: ${SERVER_PORT:8082}
+
+spring:
+  application:
+    name: cart-service
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/swiggy_auth}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:admin}
+    driver-class-name: org.postgresql.Driver
+
+  # schema.sql creates the Cart-owned schema at startup.
+  # Hibernate then creates/updates cart tables inside that schema.
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+      continue-on-error: false
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+        default_schema: cart
+
+app:
+  jwt:
+    # Development fallback must match the Auth Service.
+    # Override JWT_SECRET in any shared/production environment.
+    secret: ${JWT_SECRET:Zm9vZGllLWRldi1vbmx5LXNlY3JldC1rZXktMzItYnl0ZXM=}
+
+logging:
+  level:
+    org.springframework.security: INFO
+    org.hibernate.SQL: INFO
