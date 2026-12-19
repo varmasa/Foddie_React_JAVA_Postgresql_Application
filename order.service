@@ -1,0 +1,27 @@
+[Unit]
+Description=Foodie Auth Spring Boot Microservice
+After=network.target
+
+[Service]
+Type=simple
+User=jenkins
+WorkingDirectory=/var/lib/jenkins/workspace/FoodieApp/swiggy-backend/foodie-order-service
+
+Environment="JAVA_HOME=/usr/lib/jvm/java-21-amazon-corretto"
+Environment="DB_URL=jdbc:postgresql://database-1.c9gs4606id9t.ap-south-2.rds.amazonaws.com:5432/postgres"
+Environment="DB_USERNAME=postgres"
+Environment="DB_PASSWORD=nzxCuJ0JtodMZ5rjkMbp"
+Environment="JWT_SECRET=Zm9vZGllLWRldi1vbmx5LXNlY3JldC1rZXktMzItYnl0ZXM="
+
+ExecStart=/usr/bin/java -jar /var/lib/jenkins/workspace/FoodieApp/swiggy-backend/foodie-order-service/target/foodie-order-service-1.0.0.jar
+
+Restart=always
+RestartSec=10
+
+SuccessExitStatus=143
+
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
