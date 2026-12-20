@@ -16,7 +16,7 @@ import java.util.List;
 
 @Configuration
 public class SecurityConfig {
-    @Value("${app.cors.allowed-origin}") private String allowedOrigin;
+    @Value("${app.cors.allowed-origins}") private String allowedOrigin;
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthenticationFilter jwtFilter) throws Exception {
