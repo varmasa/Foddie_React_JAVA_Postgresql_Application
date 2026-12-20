@@ -32,7 +32,7 @@ spring:
 
 app:
   cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+    allowed-origins: ${FRONTEND_URL:http://localhost:5173}
   jwt:
     # Development fallback must match the Auth Service.
     # Override JWT_SECRET in any shared/production environment.
