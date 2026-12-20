@@ -1,0 +1,73 @@
+
+pipeline {
+    agent any
+
+    triggers {
+        githubPush()
+    }
+    
+    environment {
+        JAVA_HOME = '/usr/lib/jvm/java-21-amazon-corretto'
+        PATH = "${JAVA_HOME}/bin:${env.PATH}"
+    }
+
+    stages {
+        stage('Git checkout') {
+            steps {
+                git branch: 'main',
+                    url: 'https://github.com/varmasa/Foddie_React_JAVA_Postgresql_Application.git'
+            }
+        }
+        stage('Maven Build') {
+            steps {
+                dir('swiggy-backend/foodie-auth-service') {
+                  sh 'mvn clean package'
+                }
+                dir('swiggy-backend/foodie-cart-service') {
+                  sh 'mvn clean package'
+                }
+                dir('swiggy-backend/foodie-order-service') {
+                  sh 'mvn clean package'
+                }
+            }
+        }
+        stage('Nexus Artifact Upload') {
+            steps {
+                nexusArtifactUploader artifacts: [[artifactId: 'auth-service', classifier: '', file: 'swiggy-backend/foodie-auth-service/target/auth-service-0.0.1-SNAPSHOT.jar', type: 'jar']], credentialsId: 'nexus', groupId: 'com.foodie', nexusUrl: '18.60.142.157:8084', nexusVersion: 'nexus3', protocol: 'http', repository: 'maven-snapshots', version: '0.0.1-SNAPSHOT'
+                nexusArtifactUploader artifacts: [[artifactId: 'cart-service', classifier: '', file: 'swiggy-backend/foodie-cart-service/target/foodie-cart-service-0.0.1-SNAPSHOT.jar', type: 'jar']], credentialsId: 'nexus', groupId: 'com.foodie', nexusUrl: '18.60.142.157:8084', nexusVersion: 'nexus3', protocol: 'http', repository: 'maven-snapshots', version: '0.0.1-SNAPSHOT'
+                nexusArtifactUploader artifacts: [[artifactId: 'order-service', classifier: '', file: 'swiggy-backend/foodie-order-service/target/foodie-order-service-1.0.0.jar', type: 'jar']], credentialsId: 'nexus', groupId: 'com.foodie', nexusUrl: '18.60.142.157:8084', nexusVersion: 'nexus3', protocol: 'http', repository: 'maven-snapshots', version: '0.0.1-SNAPSHOT'
+            }
+        }
+        stage('SonarQube-Scanner') {
+            steps {
+                dir('swiggy-backend/foodie-auth-service') {
+                  sh '''
+                           mvn clean verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+                           -Dsonar.projectKey=Auth_Service \
+                           -Dsonar.projectName='Auth_Service' \
+                           -Dsonar.host.url=http://18.61.68.146:9000 \
+                           -Dsonar.token=sqp_42bb3cb6797b95f97607f07cde1f74c5f425e89d
+                    '''
+                }
+                dir('swiggy-backend/foodie-cart-service') {
+                  sh '''
+                            mvn clean verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+                            -Dsonar.projectKey=Cart_Service \
+                            -Dsonar.projectName='Cart_Service' \
+                            -Dsonar.host.url=http://18.61.68.146:9000 \
+                            -Dsonar.token=sqp_33b54c65016d2cdacd70454a63d7e90ac6fe5ba3
+                  '''
+                }
+                dir('swiggy-backend/foodie-order-service') {
+                  sh '''
+                            mvn clean verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+                            -Dsonar.projectKey=Order_Service \
+                            -Dsonar.projectName='Order_Service' \
+                            -Dsonar.host.url=http://18.61.68.146:9000 \
+                            -Dsonar.token=sqp_1f181f597f1809e64ec2cc366b52fff5b6c0d6f9
+                  '''
+                }
+            }
+        }
+    }
+}
