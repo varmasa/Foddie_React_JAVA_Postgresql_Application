@@ -29,7 +29,10 @@ spring:
         format_sql: true
         default_schema: cart
 
+
 app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
   jwt:
     # Development fallback must match the Auth Service.
     # Override JWT_SECRET in any shared/production environment.
