@@ -1,8 +1,6 @@
 import { getToken } from "./authService";
 
-const API_BASE_URL =
-  import.meta.env.VITE_CART_API_URL ||
-  "http://18.60.204.188:8082/api/cart";
+const API_BASE_URL = import.meta.env.VITE_CART_API_URL;
 
 async function request(endpoint = "", options = {}) {
   const token = getToken();
