@@ -1,6 +1,4 @@
-const API_BASE_URL =
-  import.meta.env.VITE_ORDER_API_URL ||
-  "http://18.60.204.188:8083/api/orders";
+const API_BASE_URL = import.meta.env.VITE_ORDER_API_URL;
 
 const TOKEN_KEY = "foodie-access-token";
 
