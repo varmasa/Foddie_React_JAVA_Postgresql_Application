@@ -1,7 +1,4 @@
-
-const API_BASE_URL =
-  import.meta.env.VITE_AUTH_API_URL ||
-  "http://18.60.204.188:8081/api/auth";
+const API_BASE_URL = import.meta.env.VITE_AUTH_API_URL;
 
 const TOKEN_KEY = "foodie-access-token";
 
