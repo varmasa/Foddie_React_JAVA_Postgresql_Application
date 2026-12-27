@@ -30,7 +30,7 @@ spec:
       containers:
         - name: foodie-frontend
 
-          image: YOUR_AWS_ACCOUNT_ID.dkr.ecr.ap-south-2.amazonaws.com/foodie-frontend:1.0.1
+          image: saivarma5557/foodiefrontend:1.0
 
           imagePullPolicy: Always
 
