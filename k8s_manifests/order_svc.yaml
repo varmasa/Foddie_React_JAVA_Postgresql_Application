@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: order-service
+  namespace: foodie
+
+spec:
+  type: ClusterIP
+
+  selector:
+    app: foodie-order
+
+  ports:
+    - name: http
+      protocol: TCP
+      port: 8083
+      targetPort: 8083
