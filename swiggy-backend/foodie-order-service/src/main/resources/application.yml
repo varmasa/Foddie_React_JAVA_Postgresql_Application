@@ -3,7 +3,7 @@ server:
 
 spring:
   application:
-    name: foodie-order-service
+    name: order-service
 
   datasource:
     url: ${DB_URL}
