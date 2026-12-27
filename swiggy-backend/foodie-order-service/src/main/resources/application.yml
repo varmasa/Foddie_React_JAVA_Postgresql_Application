@@ -4,18 +4,21 @@ server:
 spring:
   application:
     name: foodie-order-service
+
   datasource:
-    url: ${DB_URL:jdbc:postgresql://database-1.c9gs4606id9t.ap-south-2.rds.amazonaws.com:5432/postgres}
-    username: ${DB_USERNAME:postgres}
-    password: ${DB_PASSWORD:nzxCuJ0JtodMZ5rjkMbp}
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
+
   sql:
     init:
       mode: always
       schema-locations: classpath:schema.sql
+
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     open-in-view: false
     show-sql: false
     properties:
@@ -24,13 +27,19 @@ spring:
         default_schema: orders
 
 app:
-  jwt:
-    # Must be exactly the same Base64 secret used by Auth and Cart services.
-    secret: ${JWT_SECRET:Zm9vZGllLWRldi1vbmx5LXNlY3JldC1rZXktMzItYnl0ZXM=}
-    # Change this if your Auth service uses a different revoked_tokens column name.
-    revocation-query: ${JWT_REVOCATION_QUERY:SELECT EXISTS (SELECT 1 FROM auth.revoked_tokens WHERE jti = ?)}
   cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:https://thepetclinic.xyz}
+
+  jwt:
+    secret: ${JWT_SECRET}
+    revocation-query: ${JWT_REVOCATION_QUERY:SELECT EXISTS (SELECT 1 FROM auth.revoked_tokens WHERE jti = ?)}
+
   billing:
     delivery-fee: ${DELIVERY_FEE:30.00}
     tax-rate: ${TAX_RATE:0.05}
+
+
+logging:
+  level:
+    org.springframework.security: INFO
+    org.hibernate.SQL: INFO
