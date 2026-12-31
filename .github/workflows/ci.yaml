@@ -1,59 +1,149 @@
-name: CI For ML Model
+
+name: CI For Foodie APP
 
 on:
   push:
     branches:
       - main
     paths-ignore:
-      - 'k8s_files/**'
+      - 'k8s_manifests/**'
 
 permissions:
   contents: write
 
 jobs:
-  build:
+  build-and-push:
     runs-on: ubuntu-latest
 
-    env:
-      IMAGE_NAME: saivarma5557/logapp
-
     steps:
+      # 1. Checkout repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set image tag
+      # 2. Generate unique image tag
+      - name: Generate Image Tag
         run: |
-          echo "IMAGE_TAG=${GITHUB_SHA::7}" >> $GITHUB_ENV
+          echo "IMAGE_TAG=${GITHUB_SHA::7}-run-${GITHUB_RUN_NUMBER}-attempt-${GITHUB_RUN_ATTEMPT}" >> $GITHUB_ENV
 
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v4
+      # 3. Login to Docker Hub
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
 
-      - name: Build Docker Image
+      # ==========================================
+      # AUTH SERVICE
+      # ==========================================
+
+      - name: Build Auth Docker Image
         run: |
-          docker build -t $IMAGE_NAME:$IMAGE_TAG .
+          docker build \
+            -t ${{ secrets.DOCKER_USERNAME }}/foodie-auth-service:$IMAGE_TAG \
+            ./swiggy-backend/foodie-auth-service
 
-      - name: Push Docker Image
+      - name: Push Auth Docker Image
         run: |
-          docker push $IMAGE_NAME:$IMAGE_TAG
+          docker push \
+            ${{ secrets.DOCKER_USERNAME }}/foodie-auth-service:$IMAGE_TAG
 
-      - name: Update Kubernetes deployment file
+      # ==========================================
+      # CART SERVICE
+      # ==========================================
+
+      - name: Build Cart Docker Image
         run: |
-          sed -i "s|image: .*|image: $IMAGE_NAME:$IMAGE_TAG|g" k8s_files/deployment.yaml
+          docker build \
+            -t ${{ secrets.DOCKER_USERNAME }}/foodie-cart-service:$IMAGE_TAG \
+            ./swiggy-backend/foodie-cart-service
 
-      - name: Show updated deployment file
+      - name: Push Cart Docker Image
         run: |
-          cat k8s_files/deployment.yaml
+          docker push \
+            ${{ secrets.DOCKER_USERNAME }}/foodie-cart-service:$IMAGE_TAG
 
-      - name: Commit updated deployment file
+      # ==========================================
+      # ORDER SERVICE
+      # ==========================================
+
+      - name: Build Order Docker Image
         run: |
-          git config --global user.name "github-actions"
-          git config --global user.email "github-actions@github.com"
+          docker build \
+            -t ${{ secrets.DOCKER_USERNAME }}/foodie-order-service:$IMAGE_TAG \
+            ./swiggy-backend/foodie-order-service
 
-          git add k8s_files/deployment.yaml
+      - name: Push Order Docker Image
+        run: |
+          docker push \
+            ${{ secrets.DOCKER_USERNAME }}/foodie-order-service:$IMAGE_TAG
 
-          git commit -m "Update image tag to $IMAGE_TAG" || echo "No changes to commit"
+      # ==========================================
+      # FRONTEND
+      # ==========================================
 
-          git push
+      - name: Build Frontend Docker Image
+        run: |
+          docker build \
+            -t ${{ secrets.DOCKER_USERNAME }}/foodie-frontend:$IMAGE_TAG \
+            ./swiggy-react-frontend
+
+      - name: Push Frontend Docker Image
+        run: |
+          docker push \
+            ${{ secrets.DOCKER_USERNAME }}/foodie-frontend:$IMAGE_TAG
+
+      # ==========================================
+      # UPDATE KUBERNETES MANIFESTS
+      # ==========================================
+
+      - name: Update Kubernetes Deployment Images
+        run: |
+
+          sed -i -E "s|^([[:space:]]*image:).*|\1 ${{ secrets.DOCKER_USERNAME }}/foodie-auth-service:$IMAGE_TAG|" \
+            k8s_manifests/auth_dp.yaml
+
+          sed -i -E "s|^([[:space:]]*image:).*|\1 ${{ secrets.DOCKER_USERNAME }}/foodie-cart-service:$IMAGE_TAG|" \
+            k8s_manifests/cart_dp.yaml
+
+          sed -i -E "s|^([[:space:]]*image:).*|\1 ${{ secrets.DOCKER_USERNAME }}/foodie-order-service:$IMAGE_TAG|" \
+            k8s_manifests/order_dp.yaml
+
+          sed -i -E "s|^([[:space:]]*image:).*|\1 ${{ secrets.DOCKER_USERNAME }}/foodie-frontend:$IMAGE_TAG|" \
+            k8s_manifests/frontend_dp.yaml
+
+      # ==========================================
+      # VERIFY UPDATED MANIFESTS
+      # ==========================================
+
+      - name: Display Updated Manifests
+        run: |
+          echo "========== AUTH =========="
+          cat k8s_manifests/auth_dp.yaml
+
+          echo "========== CART =========="
+          cat k8s_manifests/cart_dp.yaml
+
+          echo "========== ORDER =========="
+          cat k8s_manifests/order_dp.yaml
+
+          echo "========== FRONTEND =========="
+          cat k8s_manifests/frontend_dp.yaml
+
+      # ==========================================
+      # COMMIT AND PUSH CHANGES
+      # ==========================================
+
+      - name: Commit Updated Kubernetes Manifests
+        run: |
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add k8s_manifests/*_dp.yaml
+
+          if git diff --cached --quiet; then
+            echo "No manifest changes detected"
+          else
+            git commit -m "CI: Update Foodie images to $IMAGE_TAG"
+            git push origin HEAD:main
+          fi
