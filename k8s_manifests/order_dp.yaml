@@ -26,7 +26,7 @@ spec:
     spec:
       containers:
         - name: order
-          image: saivarma5557/foodie-order-service:9d852f7-run-2-attempt-1
+          image: saivarma5557/foodie-order-service:10eb8a0-run-3-attempt-1
 
           ports:
             - containerPort: 8083
