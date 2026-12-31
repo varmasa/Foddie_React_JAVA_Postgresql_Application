@@ -22,34 +22,10 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Debug GitHub OIDC token claims
-        shell: bash
-        run: |
-          TOKEN=$(curl -sS \
-            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" \
-            | jq -r '.value')
-
-          export TOKEN
-
-          python3 - <<'PY'
-          import os, json, base64
-
-          token = os.environ["TOKEN"]
-          payload = token.split(".")[1]
-          payload += "=" * (-len(payload) % 4)
-
-          claims = json.loads(base64.urlsafe_b64decode(payload))
-
-          for key in ["iss", "aud", "sub", "repository", "ref"]:
-              print(f"{key}: {claims.get(key)}")
-          PY
-
       - name: Configure AWS credentials using OIDC
         uses: aws-actions/configure-aws-credentials@v4
-        
         with:
-            role-to-assume: arn:aws:iam::564928162945:role/GitHubActionsFoodieECRRole
+            role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
             aws-region: ap-south-2
             role-session-name: GitHubActionsFoodie
 
