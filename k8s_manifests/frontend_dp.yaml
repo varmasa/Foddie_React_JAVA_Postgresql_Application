@@ -30,7 +30,7 @@ spec:
       containers:
         - name: foodie-frontend
 
-          image: saivarma5557/foodiefrontend:1.0
+          image: saivarma5557/foodie-frontend:9d852f7-run-2-attempt-1
 
           imagePullPolicy: Always
 
