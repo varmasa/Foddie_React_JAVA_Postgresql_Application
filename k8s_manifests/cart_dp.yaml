@@ -26,7 +26,7 @@ spec:
     spec:
       containers:
         - name: cart
-          image: saivarma5557/foodiecartservice:1.0
+          image: saivarma5557/foodiecartservice:2.0.1
 
           ports:
             - containerPort: 8082

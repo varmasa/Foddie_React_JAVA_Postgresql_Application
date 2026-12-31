@@ -26,7 +26,7 @@ spec:
     spec:
       containers:
         - name: auth
-          image: saivarma5557/foodieauthservice:1.0
+          image: saivarma5557/foodieauthservice:2.0.0
 
           ports:
             - containerPort: 8081
