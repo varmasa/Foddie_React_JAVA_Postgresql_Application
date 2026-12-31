@@ -26,7 +26,7 @@ spec:
     spec:
       containers:
         - name: auth
-          image: saivarma5557/foodie-auth-service:5114d26-run-5-attempt-1
+          image: 564928162945.dkr.ecr.ap-south-2.amazonaws.com/foodie-auth:77bca61-run-16-attempt-1
 
           ports:
             - containerPort: 8081
