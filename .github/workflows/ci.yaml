@@ -19,8 +19,14 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # ---------------- CHECKOUT ----------------
+
       - name: Checkout source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # ---------------- AWS OIDC AUTHENTICATION ----------------
 
       - name: Configure AWS credentials using OIDC
         uses: aws-actions/configure-aws-credentials@v4
@@ -33,8 +39,12 @@ jobs:
         run: |
           echo "AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)" >> $GITHUB_ENV
 
+      # ---------------- ECR LOGIN ----------------
+
       - name: Login to Amazon ECR
         uses: aws-actions/amazon-ecr-login@v2
+
+      # ---------------- GENERATE IMAGE TAG ----------------
 
       - name: Generate image tag
         run: |
@@ -111,7 +121,7 @@ jobs:
             echo "Processing repository: $REPO"
             echo "======================================"
 
-            # Get all tagged images, newest first.
+            # Get all tagged images, sorted oldest to newest.
             IMAGE_LIST=$(aws ecr describe-images \
               --repository-name "$REPO" \
               --region "$AWS_REGION" \
@@ -125,12 +135,12 @@ jobs:
             echo "Images to retain:"
             echo "$KEEP_DIGESTS" | jq .
 
-            # Identify every older tagged image.
+            # Identify older tagged images.
             DELETE_IDS=$(echo "$IMAGE_LIST" | jq -c \
               --argjson keep "$KEEP_DIGESTS" \
               '[.[] | select(.digest as $d | ($keep | index($d)) == null) | .digest as $d | .tags[] | {imageDigest:$d,imageTag:.}]')
 
-            # Delete old tagged images.
+            # Delete older tagged images.
             if [ "$DELETE_IDS" != "[]" ]; then
               echo "Deleting older tagged images..."
 
@@ -154,7 +164,7 @@ jobs:
               echo "No older tagged images to delete."
             fi
 
-            # Remove untagged manifests left behind by previous builds.
+            # Remove untagged manifests.
             UNTAGGED=$(aws ecr list-images \
               --repository-name "$REPO" \
               --region "$AWS_REGION" \
@@ -192,13 +202,98 @@ jobs:
 
           done
 
-      # ---------------- FINAL SUMMARY ----------------
+      # ---------------- UPDATE KUBERNETES MANIFESTS ----------------
 
-      - name: Display Final Image Tag
+      - name: Update Kubernetes Manifests
+        shell: bash
         run: |
-          echo "New image tag: $IMAGE_TAG"
-          echo "Latest + one backup retained in every repository."
-          echo "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/foodie-auth:$IMAGE_TAG"
-          echo "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/foodie-cart:$IMAGE_TAG"
-          echo "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/foodie-order:$IMAGE_TAG"
-          echo "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/foodie-frontend:$IMAGE_TAG"
+          set -euo pipefail
+
+          python3 <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          registry = (
+              f"{os.environ['AWS_ACCOUNT_ID']}.dkr.ecr."
+              f"{os.environ['AWS_REGION']}.amazonaws.com"
+          )
+
+          tag = os.environ["IMAGE_TAG"]
+
+          repositories = [
+              "foodie-auth",
+              "foodie-cart",
+              "foodie-order",
+              "foodie-frontend",
+          ]
+
+          manifest_dir = Path("k8s_manifests")
+
+          if not manifest_dir.is_dir():
+              raise SystemExit("ERROR: k8s_manifests directory not found")
+
+          files = (
+              list(manifest_dir.rglob("*.yaml"))
+              + list(manifest_dir.rglob("*.yml"))
+          )
+
+          if not files:
+              raise SystemExit("ERROR: No YAML manifests found")
+
+          for repo in repositories:
+
+              pattern = re.compile(
+                  re.escape(f"{registry}/{repo}:") + r"[^\s\"']+"
+              )
+
+              count = 0
+
+              for file in files:
+                  content = file.read_text()
+
+                  updated, replacements = pattern.subn(
+                      f"{registry}/{repo}:{tag}",
+                      content
+                  )
+
+                  if replacements:
+                      file.write_text(updated)
+                      count += replacements
+
+              if count == 0:
+                  raise SystemExit(
+                      f"ERROR: No image reference found for {repo}"
+                  )
+
+              print(f"Updated {repo}: {count} reference(s)")
+
+          PY
+
+          echo "Updated Kubernetes image references:"
+          grep -R "image:" k8s_manifests/
+
+      # ---------------- COMMIT AND PUSH MANIFESTS ----------------
+
+      - name: Commit and Push Kubernetes Manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add k8s_manifests/
+
+          if git diff --cached --quiet; then
+            echo "No manifest changes to commit."
+            exit 0
+          fi
+
+          git commit -m "chore(k8s): update Foodie images to $IMAGE_TAG"
+
+          git pull --rebase origin main
+
+          git push origin HEAD:main
+
+          echo "Kubernetes manifests successfully pushed to GitHub."
