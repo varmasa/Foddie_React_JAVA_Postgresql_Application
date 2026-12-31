@@ -93,10 +93,13 @@ jobs:
           docker push \
             $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/foodie-frontend:$IMAGE_TAG
 
-      # ---------------- CLEANUP OLD IMAGES ----------------
+      # ---------------- KEEP LATEST + BACKUP ----------------
 
-      - name: Delete Previous Images from ECR
+      - name: Keep Latest and One Backup Image
+        shell: bash
         run: |
+          set -euo pipefail
+
           REPOSITORIES=(
             foodie-auth
             foodie-cart
@@ -105,47 +108,97 @@ jobs:
           )
 
           for REPO in "${REPOSITORIES[@]}"; do
-            echo "Cleaning repository: $REPO"
+            echo "======================================"
+            echo "Processing repository: $REPO"
+            echo "======================================"
 
-            IMAGE_IDS=$(aws ecr list-images \
+            # Get all tagged images, newest first.
+            IMAGE_LIST=$(aws ecr describe-images \
               --repository-name "$REPO" \
               --region "$AWS_REGION" \
-              --filter tagStatus=ANY \
-              --output json | jq -c --arg tag "$IMAGE_TAG" \
-              '[.imageIds[] | select(.imageTag != $tag)]')
+              --query 'sort_by(imageDetails[?imageTags!=null], &imagePushedAt)[].{digest:imageDigest,tags:imageTags,pushed:imagePushedAt}' \
+              --output json)
 
-            if [ "$IMAGE_IDS" = "[]" ]; then
-              echo "No previous images found in $REPO"
-              continue
+            # Keep the two newest image digests.
+            KEEP_DIGESTS=$(echo "$IMAGE_LIST" | jq -c \
+              '.[-2:] | map(.digest)')
+
+            echo "Images to retain:"
+            echo "$KEEP_DIGESTS" | jq .
+
+            # Identify every older tagged image.
+            DELETE_IDS=$(echo "$IMAGE_LIST" | jq -c \
+              --argjson keep "$KEEP_DIGESTS" \
+              '[.[] | select(.digest as $d | ($keep | index($d)) == null) | .digest as $d | .tags[] | {imageDigest:$d,imageTag:.}]')
+
+            # Delete old tagged images.
+            if [ "$DELETE_IDS" != "[]" ]; then
+              echo "Deleting older tagged images..."
+
+              echo "$DELETE_IDS" | jq -c \
+                '. as $ids | [range(0; ($ids | length); 100) as $i | $ids[$i:($i + 100)]][]' |
+              while IFS= read -r BATCH; do
+                RESULT=$(aws ecr batch-delete-image \
+                  --repository-name "$REPO" \
+                  --region "$AWS_REGION" \
+                  --image-ids "$BATCH" \
+                  --output json)
+
+                echo "$RESULT" | jq .
+
+                if [ "$(echo "$RESULT" | jq '.failures | length')" -gt 0 ]; then
+                  echo "ERROR: Failed to delete old images in $REPO"
+                  exit 1
+                fi
+              done
+            else
+              echo "No older tagged images to delete."
             fi
 
-            echo "$IMAGE_IDS" | jq -c \
-              '. as $ids | [range(0; ($ids | length); 100) as $i | $ids[$i:($i + 100)]][]' |
-            while IFS= read -r BATCH; do
+            # Remove untagged manifests left behind by previous builds.
+            UNTAGGED=$(aws ecr list-images \
+              --repository-name "$REPO" \
+              --region "$AWS_REGION" \
+              --filter tagStatus=UNTAGGED \
+              --query 'imageIds' \
+              --output json)
 
-              RESULT=$(aws ecr batch-delete-image \
-                --repository-name "$REPO" \
-                --region "$AWS_REGION" \
-                --image-ids "$BATCH" \
-                --output json)
+            if [ "$UNTAGGED" != "[]" ]; then
+              echo "Deleting untagged manifests..."
 
-              echo "$RESULT" | jq .
+              echo "$UNTAGGED" | jq -c \
+                '. as $ids | [range(0; ($ids | length); 100) as $i | $ids[$i:($i + 100)]][]' |
+              while IFS= read -r BATCH; do
+                RESULT=$(aws ecr batch-delete-image \
+                  --repository-name "$REPO" \
+                  --region "$AWS_REGION" \
+                  --image-ids "$BATCH" \
+                  --output json)
 
-              FAILURES=$(echo "$RESULT" | jq '.failures | length')
+                echo "$RESULT" | jq .
 
-              if [ "$FAILURES" -gt 0 ]; then
-                echo "Failed to delete some images in $REPO"
-                exit 1
-              fi
-            done
+                if [ "$(echo "$RESULT" | jq '.failures | length')" -gt 0 ]; then
+                  echo "ERROR: Failed to delete untagged manifests in $REPO"
+                  exit 1
+                fi
+              done
+            fi
 
-            echo "Cleanup completed for $REPO"
+            echo "Final retained images:"
+            aws ecr describe-images \
+              --repository-name "$REPO" \
+              --region "$AWS_REGION" \
+              --query 'sort_by(imageDetails[?imageTags!=null], &imagePushedAt)[].{Tags:imageTags,PushedAt:imagePushedAt}' \
+              --output table
+
           done
+
+      # ---------------- FINAL SUMMARY ----------------
 
       - name: Display Final Image Tag
         run: |
-          echo "Successfully pushed images with tag: $IMAGE_TAG"
-          echo "ECR repositories:"
+          echo "New image tag: $IMAGE_TAG"
+          echo "Latest + one backup retained in every repository."
           echo "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/foodie-auth:$IMAGE_TAG"
           echo "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/foodie-cart:$IMAGE_TAG"
           echo "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/foodie-order:$IMAGE_TAG"
