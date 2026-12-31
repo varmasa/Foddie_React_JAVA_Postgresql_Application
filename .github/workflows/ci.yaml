@@ -1,3 +1,4 @@
+
 name: Foodie CI - Build and Push to ECR
 
 on:
@@ -25,54 +26,127 @@ jobs:
       - name: Configure AWS credentials using OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
-            role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-            aws-region: ap-south-2
-            role-session-name: GitHubActionsFoodie
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: GitHubActionsFoodie
 
       - name: Get AWS Account ID
         run: |
           echo "AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)" >> $GITHUB_ENV
 
       - name: Login to Amazon ECR
-        id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
       - name: Generate image tag
         run: |
           echo "IMAGE_TAG=${GITHUB_SHA::7}-run-${GITHUB_RUN_NUMBER}-attempt-${GITHUB_RUN_ATTEMPT}" >> $GITHUB_ENV
 
+      # ---------------- AUTH SERVICE ----------------
+
       - name: Build and Push Auth Service
         run: |
           docker build \
+            --platform linux/amd64 \
+            --provenance=false \
             -t $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/foodie-auth:$IMAGE_TAG \
             ./swiggy-backend/foodie-auth-service
 
           docker push \
             $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/foodie-auth:$IMAGE_TAG
 
+      # ---------------- CART SERVICE ----------------
+
       - name: Build and Push Cart Service
         run: |
           docker build \
+            --platform linux/amd64 \
+            --provenance=false \
             -t $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/foodie-cart:$IMAGE_TAG \
             ./swiggy-backend/foodie-cart-service
 
           docker push \
             $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/foodie-cart:$IMAGE_TAG
 
+      # ---------------- ORDER SERVICE ----------------
+
       - name: Build and Push Order Service
         run: |
           docker build \
+            --platform linux/amd64 \
+            --provenance=false \
             -t $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/foodie-order:$IMAGE_TAG \
             ./swiggy-backend/foodie-order-service
 
           docker push \
             $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/foodie-order:$IMAGE_TAG
 
+      # ---------------- FRONTEND ----------------
+
       - name: Build and Push Frontend
         run: |
           docker build \
+            --platform linux/amd64 \
+            --provenance=false \
             -t $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/foodie-frontend:$IMAGE_TAG \
             ./swiggy-react-frontend
 
           docker push \
             $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/foodie-frontend:$IMAGE_TAG
+
+      # ---------------- CLEANUP OLD IMAGES ----------------
+
+      - name: Delete Previous Images from ECR
+        run: |
+          REPOSITORIES=(
+            foodie-auth
+            foodie-cart
+            foodie-order
+            foodie-frontend
+          )
+
+          for REPO in "${REPOSITORIES[@]}"; do
+            echo "Cleaning repository: $REPO"
+
+            IMAGE_IDS=$(aws ecr list-images \
+              --repository-name "$REPO" \
+              --region "$AWS_REGION" \
+              --filter tagStatus=ANY \
+              --output json | jq -c --arg tag "$IMAGE_TAG" \
+              '[.imageIds[] | select(.imageTag != $tag)]')
+
+            if [ "$IMAGE_IDS" = "[]" ]; then
+              echo "No previous images found in $REPO"
+              continue
+            fi
+
+            echo "$IMAGE_IDS" | jq -c \
+              '. as $ids | [range(0; ($ids | length); 100) as $i | $ids[$i:($i + 100)]][]' |
+            while IFS= read -r BATCH; do
+
+              RESULT=$(aws ecr batch-delete-image \
+                --repository-name "$REPO" \
+                --region "$AWS_REGION" \
+                --image-ids "$BATCH" \
+                --output json)
+
+              echo "$RESULT" | jq .
+
+              FAILURES=$(echo "$RESULT" | jq '.failures | length')
+
+              if [ "$FAILURES" -gt 0 ]; then
+                echo "Failed to delete some images in $REPO"
+                exit 1
+              fi
+            done
+
+            echo "Cleanup completed for $REPO"
+          done
+
+      - name: Display Final Image Tag
+        run: |
+          echo "Successfully pushed images with tag: $IMAGE_TAG"
+          echo "ECR repositories:"
+          echo "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/foodie-auth:$IMAGE_TAG"
+          echo "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/foodie-cart:$IMAGE_TAG"
+          echo "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/foodie-order:$IMAGE_TAG"
+          echo "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/foodie-frontend:$IMAGE_TAG"
