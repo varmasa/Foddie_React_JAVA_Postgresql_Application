@@ -202,6 +202,7 @@ jobs:
 
           done
 
+     
       # ---------------- UPDATE KUBERNETES MANIFESTS ----------------
 
       - name: Update Kubernetes Manifests
@@ -218,60 +219,74 @@ jobs:
               f"{os.environ['AWS_ACCOUNT_ID']}.dkr.ecr."
               f"{os.environ['AWS_REGION']}.amazonaws.com"
           )
-
           tag = os.environ["IMAGE_TAG"]
 
-          repositories = [
-              "foodie-auth",
-              "foodie-cart",
-              "foodie-order",
-              "foodie-frontend",
-          ]
+          container_images = {
+              "auth": "foodie-auth",
+              "cart": "foodie-cart",
+              "order": "foodie-order",
+              "foodie-frontend": "foodie-frontend",
+          }
 
           manifest_dir = Path("k8s_manifests")
-
-          if not manifest_dir.is_dir():
-              raise SystemExit("ERROR: k8s_manifests directory not found")
-
           files = (
               list(manifest_dir.rglob("*.yaml"))
               + list(manifest_dir.rglob("*.yml"))
           )
 
-          if not files:
-              raise SystemExit("ERROR: No YAML manifests found")
+          updated = set()
 
-          for repo in repositories:
+          for file in files:
+              content = file.read_text()
 
-              pattern = re.compile(
-                  re.escape(f"{registry}/{repo}:") + r"[^\s\"']+"
+              lines = content.splitlines(keepends=True)
+              current_container = None
+
+              for i, line in enumerate(lines):
+                  name_match = re.match(
+                      r'^(\s*)-\s*name:\s*["\']?([^"\'\s]+)',
+                      line
+                  )
+
+                  if name_match:
+                      current_container = name_match.group(2)
+
+                  if current_container in container_images:
+                      image_match = re.match(
+                          r'^(\s*image:\s*).+$',
+                          line.rstrip('\r\n')
+                      )
+
+                      if image_match:
+                          repo = container_images[current_container]
+                          new_image = f"{registry}/{repo}:{tag}"
+
+                          newline = "\r\n" if line.endswith("\r\n") else "\n"
+                          lines[i] = image_match.group(1) + new_image + newline
+
+                          updated.add(repo)
+
+                          print(
+                              f"{file}: {current_container} -> {new_image}"
+                          )
+
+                          current_container = None
+
+              file.write_text("".join(lines))
+
+          missing = set(container_images.values()) - updated
+
+          if missing:
+              raise SystemExit(
+                  f"ERROR: No image fields updated for: {sorted(missing)}"
               )
 
-              count = 0
-
-              for file in files:
-                  content = file.read_text()
-
-                  updated, replacements = pattern.subn(
-                      f"{registry}/{repo}:{tag}",
-                      content
-                  )
-
-                  if replacements:
-                      file.write_text(updated)
-                      count += replacements
-
-              if count == 0:
-                  raise SystemExit(
-                      f"ERROR: No image reference found for {repo}"
-                  )
-
-              print(f"Updated {repo}: {count} reference(s)")
+          print("Successfully updated all four ECR image references.")
 
           PY
 
           echo "Updated Kubernetes image references:"
-          grep -R "image:" k8s_manifests/
+          grep -Rni "image:" k8s_manifests/
 
       # ---------------- COMMIT AND PUSH MANIFESTS ----------------
 
