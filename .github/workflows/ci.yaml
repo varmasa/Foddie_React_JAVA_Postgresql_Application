@@ -1,4 +1,3 @@
-
 name: Foodie CI - Build and Push to ECR
 
 on:
